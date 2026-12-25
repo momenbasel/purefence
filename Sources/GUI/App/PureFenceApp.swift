@@ -72,15 +72,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Synthetic samples for the menubar + popover traffic graph
         var samples: [TrafficSample] = []
         let now = Date()
-        for i in 0..<60 {
+        for i in 1..<60 {
             let t = now.addingTimeInterval(TimeInterval(i - 60))
             let inB = Int64.random(in: 50_000...450_000)
             let outB = Int64.random(in: 20_000...250_000)
             samples.append(TrafficSample(timestamp: t, bytesIn: inB, bytesOut: outB))
         }
         state.trafficHistory = samples
-        state.currentIn = 332_000
-        state.currentOut = 2_180_000
+        state.appendSample(TrafficSample(timestamp: now, bytesIn: 332_000, bytesOut: 2_180_000))
         state.totalIn = 952_000_000
         state.totalOut = 288_000_000
         state.deniedCount = 3

@@ -130,7 +130,9 @@ What PureFence is **honest** about: the shipping build does not have Apple's Net
 ### Network Monitor
 On the main branch, select a process to see its connections, then choose a row to inspect the executable, endpoints and observation times. Use TCP or UDP to narrow the list. Combine search terms such as `reader 443` to match a process and an exact port. Numbers also match process IDs. **Pause** freezes the display while the helper keeps monitoring.
 
-The sidebar counts connections in the snapshot. Top destinations reflect the filtered list, while download and upload rates cover the entire Mac. The map is available on macOS 14 or later when coordinates exist. The shipping helper supplies neither live geolocation nor per-connection byte totals.
+The sidebar counts connections in the snapshot. Destination counts reflect the filtered list. Download and upload rates cover the entire Mac. The monitor shows separate update times for the connection list and the traffic sample because they refresh independently. After a reconnect, the monitor waits for a new sample before displaying any rate, including `0 B/s`.
+
+The map is available on macOS 14 or later when coordinates exist. The shipping helper supplies neither live geolocation nor per-connection byte totals.
 
 ### Rules Manager
 A rules browser for All Rules, Active, Deny, Temporary, and Unapproved categories, plus Rule Groups and Blocklists in the sidebar. Existing rules can be searched, enabled, disabled, or deleted. In v0.2.4, persistent rule creation is available only from a DNS-proxy alert; the toolbar's general add/import/export controls are not implemented.
@@ -172,7 +174,7 @@ Live up/down throughput, five-minute traffic graph, recent activity stream, deni
                     │  │  - DNS proxy (UDP/TCP :53)     │ │
                     │  │  - DoH upstream (Cloudflare)   │ │
                     │  │  - Blocklist fetch + parse     │ │
-                    │  │  - nettop + lsof stream parser │ │
+                    │  │  - nettop + lsof snapshots     │ │
                     │  │  - SQLite rule store           │ │
                     │  └────────────────────────────────┘ │
                     └────────────────┬────────────────────┘
@@ -187,7 +189,7 @@ Three things move bytes:
 
 1. **Optional DNS proxy** — An experimental loopback proxy answers requests from manually configured clients. Blocklisted domains return NXDOMAIN; everything else forwards over DoH. It is not installed as the system resolver.
 2. **pfctl anchor** — A runtime `com.apple/puresnitch` sub-anchor carries validated, host-wide deny rules for IPv4 addresses, CIDR ranges, and ports. PureFence does not add declarations to `/etc/pf.conf`.
-3. **Process and connection observability** — `nettop -P -L 0 -x -J bytes_in,bytes_out` is parsed continuously for process-level bandwidth. `lsof -i -n -P -F pcnPT` snapshots active connections every two seconds. Continuous observations update one session row, and retained history is capped at 5,000 rows. These are separate data sources; the release does not attribute byte totals or geolocation to individual connections.
+3. **Connection monitoring** uses two data sources. The helper samples `nettop -P -x -L 1 -J bytes_in,bytes_out` once a second and combines changes in per-process counters into Mac-wide rates in bytes per second. It runs `lsof -i -n -P -F pcnPT` every two seconds to list active connections. Continuous observations update one session row, and retained history is capped at 5,000 rows. The release does not attribute byte totals or geolocation to individual connections.
 
 ## Anatomy of a rule
 

@@ -235,7 +235,7 @@ func testMonitorSnapshots() throws {
         remotePort: 1443, firstSeen: now.addingTimeInterval(-1)
     )
     var live = [web, dns, other]
-    let paused = MonitorSnapshot(connections: live, capturedAt: now, download: 1, upload: 2)
+    let paused = MonitorSnapshot(connections: live, capturedAt: now, traffic: nil)
     live.removeAll()
     let rows = paused.connections
     try requireConnectionHistory(rows.count == 3 && live.isEmpty, "display snapshot changed after polling")
@@ -257,8 +257,48 @@ func testMonitorSnapshots() throws {
     try requireConnectionHistory(filter.apply(to: [other]).isEmpty, "vanished process silently broadened results")
 
     let missing = (1...25).map { Connection(pid: Int32($0), processName: "", processPath: "") }
-    let unknown = MonitorSnapshot(connections: missing, capturedAt: now, download: 0, upload: 0)
+    let unknown = MonitorSnapshot(connections: missing, capturedAt: now, traffic: nil)
     try requireConnectionHistory(unknown.processes.count == 25, "unknown processes merged or list was capped")
     try requireConnectionHistory(missing[0].monitorEndpoint == "Unknown destination", "missing endpoint rendered as traffic")
     try requireConnectionHistory(!MonitorFilter(query: " \n ").isFiltering, "blank search activated filters")
+}
+
+func testMonitorTrafficFreshness() throws {
+    let start = Date(timeIntervalSince1970: 100)
+    let row = historyObservation().connection
+    let sample = TrafficSample(timestamp: start.addingTimeInterval(1), bytesIn: 100, bytesOut: 200)
+    let idle = TrafficSample(timestamp: start.addingTimeInterval(2), bytesIn: 0, bytesOut: 0)
+    var feed = MonitorFeed()
+    feed.updateConnections([row], at: start)
+    let waiting = feed.snapshot
+    try requireConnectionHistory(waiting != nil && waiting?.traffic == nil, "missing sample displayed as idle traffic")
+
+    feed.traffic = sample
+    let paused = feed.snapshot
+    try requireConnectionHistory(paused?.traffic?.bytesIn == 100 && paused?.traffic?.bytesOut == 200,
+                                 "rates waited for the next connection poll")
+    try requireConnectionHistory(paused?.capturedAt == start && paused?.traffic?.timestamp == sample.timestamp,
+                                 "traffic refresh changed the connection timestamp")
+    feed.traffic = idle
+    try requireConnectionHistory(feed.snapshot?.traffic?.bytesIn == 0 && feed.snapshot?.traffic?.bytesOut == 0,
+                                 "measured zero rate lost or shown as waiting")
+    try requireConnectionHistory(feed.snapshot?.connections == [row] && feed.snapshot?.capturedAt == start,
+                                 "a second sample replaced the connection snapshot")
+    feed.updateConnections([], at: start.addingTimeInterval(3))
+    try requireConnectionHistory(feed.snapshot?.traffic?.timestamp == idle.timestamp, "connection poll lost the latest sample")
+
+    feed = MonitorFeed()
+    try requireConnectionHistory(feed.snapshot == nil && feed.traffic == nil, "prior helper data survived a reconnect")
+    feed.updateConnections([], at: start.addingTimeInterval(4))
+    try requireConnectionHistory(feed.snapshot?.connections == [] && feed.snapshot?.traffic == nil,
+                                 "new helper reused rates from a previous connection")
+    try requireConnectionHistory(paused?.connections == [row] && paused?.traffic?.bytesIn == 100 && waiting?.traffic == nil,
+                                 "paused display changed with live updates")
+
+    feed = MonitorFeed()
+    feed.traffic = sample
+    try requireConnectionHistory(feed.snapshot == nil, "traffic alone created an empty connection list")
+    feed.updateConnections([row], at: idle.timestamp)
+    try requireConnectionHistory(feed.snapshot?.traffic?.timestamp == sample.timestamp && feed.snapshot?.capturedAt == idle.timestamp,
+                                 "first connection poll lost an earlier sample")
 }

@@ -38,7 +38,7 @@ final class MenubarController {
         // Redraw on traffic, on helper health changes (the glyph reflects it)
         // and when the user toggles the speed readout in Settings.
         trafficCancellable = Publishers.MergeMany(
-            state.$trafficHistory.map { _ in () }.eraseToAnyPublisher(),
+            state.$monitor.map { $0.traffic?.timestamp }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             state.$helperConnected.map { _ in () }.eraseToAnyPublisher(),
             state.$helperInstallState.map { _ in () }.eraseToAnyPublisher(),
             state.$showSpeedsInMenuBar.map { _ in () }.eraseToAnyPublisher()
@@ -111,11 +111,11 @@ final class MenubarController {
         image?.isTemplate = true
         button.image = image
 
-        if state.showSpeedsInMenuBar {
+        if healthy, state.showSpeedsInMenuBar, let traffic = state.monitor.traffic {
             statusItem.length = NSStatusItem.variableLength
             button.imagePosition = .imageLeft
             button.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-            button.title = " ↓\(compactSpeed(state.currentIn))  ↑\(compactSpeed(state.currentOut))"
+            button.title = " ↓\(compactSpeed(traffic.bytesIn))  ↑\(compactSpeed(traffic.bytesOut))"
         } else {
             statusItem.length = NSStatusItem.squareLength
             button.imagePosition = .imageOnly
@@ -136,7 +136,8 @@ final class MenubarController {
             default: return "Helper not running — no traffic is being monitored"
             }
         }
-        return "↓ \(PSFormat.bytesPerSec(state.currentIn))  ↑ \(PSFormat.bytesPerSec(state.currentOut))"
+        guard let traffic = state.monitor.traffic else { return "Waiting for a traffic sample" }
+        return "↓ \(PSFormat.bytesPerSec(traffic.bytesIn))  ↑ \(PSFormat.bytesPerSec(traffic.bytesOut))"
     }
 
     private func compactSpeed(_ n: Int64) -> String {

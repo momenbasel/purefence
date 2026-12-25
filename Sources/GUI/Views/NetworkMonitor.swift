@@ -8,7 +8,7 @@ struct NetworkMonitorView: View {
     var body: some View {
         VStack(spacing: 0) {
             HelperBanner()
-            MonitorDashboard(live: state.helperConnected ? state.monitorSnapshot : nil)
+            MonitorDashboard(live: state.helperConnected ? state.monitor.snapshot : nil)
         }
         .background(PSTheme.bgPrimary)
         .preferredColorScheme(.dark)
@@ -51,7 +51,7 @@ struct MonitorDashboard: View {
 
     private func sidebar(total: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Processes").font(.headline)
+            Text("Connections by process").font(.headline)
                 .padding(.horizontal, 14).padding(.top, 16)
             ScrollView {
                 LazyVStack(spacing: 2) {
@@ -190,23 +190,36 @@ struct MonitorDashboard: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let snapshot {
                     HStack {
-                        PSChip(paused == nil ? "Last update" : "Paused",
+                        PSChip(paused == nil ? "Connections" : "Paused",
                                color: paused == nil ? PSTheme.accentBlue : PSTheme.accentYellow,
                                icon: paused == nil ? "clock" : "pause.fill")
                         Spacer()
                         Text(snapshot.capturedAt, format: .dateTime.hour().minute().second()).monospacedDigit()
                     }
+                    .help("Time of the last connection snapshot")
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Mac traffic").font(.headline)
-                        rate("Download", value: snapshot.download, icon: "arrow.down", color: PSTheme.trafficIn)
-                        rate("Upload", value: snapshot.upload, icon: "arrow.up", color: PSTheme.trafficOut)
+                        HStack {
+                            Text("Mac traffic").font(.headline)
+                            Spacer()
+                            if let traffic = snapshot.traffic {
+                                Text(traffic.timestamp, format: .dateTime.hour().minute().second()).monospacedDigit()
+                                    .help("Time of the last traffic sample")
+                            }
+                        }
+                        if let traffic = snapshot.traffic {
+                            rate("Download", value: traffic.bytesIn, icon: "arrow.down", color: PSTheme.trafficIn)
+                            rate("Upload", value: traffic.bytesOut, icon: "arrow.up", color: PSTheme.trafficOut)
+                        } else {
+                            Text(paused == nil ? "Waiting for a traffic sample" : "No traffic sample at pause")
+                                .foregroundColor(PSTheme.textSecondary)
+                        }
                     }
                     Divider()
                 }
                 if let row = rows.first(where: { $0.id == selectedID }) {
                     inspector(row)
                 } else {
-                    Text("Top destinations").font(.headline)
+                    Text("Connections by destination").font(.headline)
                     let hosts = MonitorSnapshot.topDestinations(in: rows)
                     ForEach(hosts.prefix(6), id: \.host) { item in
                         HStack {

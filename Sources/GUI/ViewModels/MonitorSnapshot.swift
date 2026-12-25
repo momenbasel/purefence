@@ -1,10 +1,23 @@
 import Foundation
 
+struct MonitorFeed {
+    private var lastConnections: (rows: [Connection], capturedAt: Date)?
+    var traffic: TrafficSample?
+
+    mutating func updateConnections(_ rows: [Connection], at date: Date = Date()) {
+        lastConnections = (rows, date)
+    }
+
+    var snapshot: MonitorSnapshot? {
+        guard let lastConnections else { return nil }
+        return MonitorSnapshot(connections: lastConnections.rows, capturedAt: lastConnections.capturedAt, traffic: traffic)
+    }
+}
+
 struct MonitorSnapshot {
     let connections: [Connection]
     let capturedAt: Date
-    let download: Int64
-    let upload: Int64
+    let traffic: TrafficSample?
 
     struct ProcessGroup: Identifiable {
         let id: String

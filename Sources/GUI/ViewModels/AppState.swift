@@ -6,14 +6,12 @@ import Combine
 @MainActor
 final class AppState: ObservableObject {
     @Published var mode: AppMode = .alert
-    @Published private(set) var monitorSnapshot: MonitorSnapshot?
+    @Published private(set) var monitor = MonitorFeed()
     @Published var rules: [Rule] = []
     @Published var blocklists: [BlocklistInfo] = []
     @Published var profiles: [Profile] = []
     @Published var activeProfile: String = "default"
     @Published var trafficHistory: [TrafficSample] = []
-    @Published var currentIn: Int64 = 0
-    @Published var currentOut: Int64 = 0
     @Published var totalIn: Int64 = 0
     @Published var totalOut: Int64 = 0
     @Published var deniedCount: Int = 0
@@ -149,7 +147,7 @@ final class AppState: ObservableObject {
     /// this epoch, preserving the prior last-known-good policy in between.
     func beginHelperConnectionEpoch() {
         helperConnectionEpoch &+= 1
-        monitorSnapshot = nil
+        monitor = MonitorFeed()
         rulesRequestGeneration &+= 1
         hasLoadedRulesFromHelper = false
         hasLoadedStatusFromHelper = false
@@ -195,7 +193,7 @@ final class AppState: ObservableObject {
     }
 
     func updateConnections(_ conns: [Connection]) {
-        monitorSnapshot = MonitorSnapshot(connections: conns, capturedAt: Date(), download: currentIn, upload: currentOut)
+        monitor.updateConnections(conns)
         deniedCount = conns.filter { $0.status == .denied }.count
         incomingCount = conns.filter { $0.direction == .incoming }.count
         unconfirmedCount = conns.filter { $0.status == .pending }.count
@@ -205,8 +203,7 @@ final class AppState: ObservableObject {
     func appendSample(_ s: TrafficSample) {
         trafficHistory.append(s)
         if trafficHistory.count > 600 { trafficHistory.removeFirst(trafficHistory.count - 600) }
-        currentIn = s.bytesIn
-        currentOut = s.bytesOut
+        monitor.traffic = s
         totalIn &+= s.bytesIn
         totalOut &+= s.bytesOut
     }
@@ -270,7 +267,7 @@ final class AppState: ObservableObject {
     }
 
     func recomputeAggregates() async {
-        let conns = monitorSnapshot?.connections ?? []
+        let conns = monitor.snapshot?.connections ?? []
         var byProc: [String: (Int64, Int64, NSImage?)] = [:]
         var byDom: [String: (Int64, Int64)] = [:]
         var byCountry: [String: (String, Int64, Int64)] = [:]

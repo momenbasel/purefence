@@ -2604,6 +2604,7 @@ private enum HardeningRegression {
             ("database restore", testDatabaseRestore),
             ("connection history retention", testConnectionHistoryRetention),
             ("monitor filtering and snapshots", testMonitorSnapshots),
+            ("monitor traffic freshness", testMonitorTrafficFreshness),
             ("pending DNS asks", testPendingDNSAsks),
             ("nettop frame differencing", testNettopFrameDifferencing),
             ("standalone PF cleanup bounded wait", testStandalonePFCleanupBoundedWait),
