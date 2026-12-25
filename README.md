@@ -76,13 +76,11 @@ the legacy state deliberately. A previously enabled state is never treated as
 approval for that replacement.
 
 Before `brew uninstall` or `brew uninstall --zap`, turn Enforcement Off and
-choose Remove Helper in the app. Uninstalling quits PureFence, unloads the
-helper, and removes the login item, but it deliberately does not mutate `pf`
-state or delete the root-owned database under `/Library/Application
-Support/PureSnitch`. Homebrew cannot tell a live firewall from an abandoned one,
-and deleting rules out from under an active `pf` anchor would leave the Mac
-enforcing rules that nothing can inspect. Remove Helper does that teardown in
-the right order.
+choose Remove Helper in the app. The [Homebrew cask](https://github.com/momenbasel/homebrew-purefence/blob/main/Casks/purefence.rb)
+also requests helper shutdown and attempts firewall cleanup with administrator
+privileges. Uninstall can finish even if cleanup fails. Keep the root-owned
+database under `/Library/Application Support/PureSnitch` intact if you need to
+troubleshoot a removal error.
 
 Or download the signed, notarized `.dmg` from [Releases](https://github.com/momenbasel/purefence/releases/latest) and drag PureFence into `/Applications`. No Gatekeeper warnings, no quarantine workaround.
 
