@@ -217,3 +217,48 @@ func testConnectionHistoryRetention() throws {
     try testActiveConnectionIdentity()
     try testConnectionStoreRetention()
 }
+
+func testMonitorSnapshots() throws {
+    let now = Date(timeIntervalSince1970: 1_000)
+    let web = Connection(
+        pid: 12, processName: "Reader", processPath: "/Applications/Reader",
+        processBundleId: "example.reader", localPort: 50001, remoteHost: "news.example",
+        remoteIP: "192.0.2.1", remotePort: 443, firstSeen: now
+    )
+    let dns = Connection(
+        pid: 13, processName: "Reader", processPath: "/Applications/Reader",
+        processBundleId: "example.reader", remoteIP: "2001:db8::1", remotePort: 53,
+        protocolName: "UDP", firstSeen: now.addingTimeInterval(1)
+    )
+    let other = Connection(
+        pid: 14, processName: "Reader", processPath: "/tmp/Reader", remoteIP: "192.0.2.11",
+        remotePort: 1443, firstSeen: now.addingTimeInterval(-1)
+    )
+    var live = [web, dns, other]
+    let paused = MonitorSnapshot(connections: live, capturedAt: now, download: 1, upload: 2)
+    live.removeAll()
+    let rows = paused.connections
+    try requireConnectionHistory(rows.count == 3 && live.isEmpty, "display snapshot changed after polling")
+    try requireConnectionHistory(paused.processes.map(\.count) == [2, 1], "same-name processes merged across identities")
+    let destinations = MonitorSnapshot.topDestinations(in: [web, dns, web, other])
+    try requireConnectionHistory(destinations.map(\.count) == [2, 1, 1], "incorrect destination counts")
+    try requireConnectionHistory(destinations.first?.host == "news.example", "incorrect destination ranking")
+    try requireConnectionHistory(web.monitorEndpoint == "news.example:443", "lost hostname in endpoint")
+    try requireConnectionHistory(dns.monitorEndpoint == "[2001:db8::1]:53", "IPv6 endpoint was ambiguous")
+    try requireConnectionHistory(MonitorFilter().apply(to: rows) == [dns, web, other], "newest ordering was unstable")
+    try requireConnectionHistory(MonitorFilter(order: .port).apply(to: rows) == [dns, web, other], "port ordering was not numeric")
+    try requireConnectionHistory(MonitorFilter(query: "  ReAder  443  ").apply(to: rows) == [web], "port matched by substring")
+    try requireConnectionHistory(MonitorFilter(query: "192.0.2.1 news 50001").apply(to: rows) == [web], "compound endpoint query failed")
+    try requireConnectionHistory(MonitorFilter(query: "14").apply(to: rows) == [other], "PID search was not exact")
+    var filter = MonitorFilter(processID: web.monitorProcessID, query: "EXAMPLE.reader", transport: .tcp)
+    try requireConnectionHistory(filter.apply(to: rows) == [web], "protocol, app and bundle filters did not intersect")
+    filter.transport = .udp
+    try requireConnectionHistory(filter.apply(to: rows) == [dns], "uppercase UDP was discarded")
+    try requireConnectionHistory(filter.apply(to: [other]).isEmpty, "vanished process silently broadened results")
+
+    let missing = (1...25).map { Connection(pid: Int32($0), processName: "", processPath: "") }
+    let unknown = MonitorSnapshot(connections: missing, capturedAt: now, download: 0, upload: 0)
+    try requireConnectionHistory(unknown.processes.count == 25, "unknown processes merged or list was capped")
+    try requireConnectionHistory(missing[0].monitorEndpoint == "Unknown destination", "missing endpoint rendered as traffic")
+    try requireConnectionHistory(!MonitorFilter(query: " \n ").isFiltering, "blank search activated filters")
+}

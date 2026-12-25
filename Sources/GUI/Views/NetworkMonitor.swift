@@ -4,215 +4,261 @@ import AppKit
 
 struct NetworkMonitorView: View {
     @EnvironmentObject var state: AppState
-    @State private var selectedProcess: String? = nil
-    @State private var searchText: String = ""
 
     var body: some View {
         VStack(spacing: 0) {
             HelperBanner()
-            HStack(spacing: 0) {
-                sidebar
-                    .frame(width: 240)
-                    .background(PSTheme.bgSidebar)
-                Divider().background(PSTheme.stroke)
-                mapPane
-                    .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
-                Divider().background(PSTheme.stroke)
-                summaryPane
-                    .frame(width: 280)
-                    .background(PSTheme.bgSecondary)
-            }
+            MonitorDashboard(live: state.helperConnected ? state.monitorSnapshot : nil)
         }
         .background(PSTheme.bgPrimary)
         .preferredColorScheme(.dark)
     }
-
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(PSTheme.textMuted)
-                TextField("Search", text: $searchText)
-                    .textFieldStyle(.plain)
-                    .foregroundColor(PSTheme.textPrimary)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(PSTheme.bgTertiary)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .padding(8)
-
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(filteredProcesses) { p in
-                        ProcessRow(stats: p, selected: selectedProcess == p.id)
-                            .onTapGesture { selectedProcess = (selectedProcess == p.id ? nil : p.id) }
-                    }
-                }
-            }
-        }
-    }
-
-    private var filteredProcesses: [AppState.ProcessStats] {
-        if searchText.isEmpty { return state.topProcesses }
-        return state.topProcesses.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
-    }
-
-    private var mapPane: some View {
-        Group {
-            if #available(macOS 14.0, *) {
-                ConnectionMapPane(connections: connectionsForMap())
-                    .overlay(alignment: .top) {
-                        if connectionsForMap().isEmpty {
-                            Text(state.helperConnected
-                                 ? "No located connections yet"
-                                 : "Waiting for the PureFence helper")
-                                .font(.system(size: 11))
-                                .foregroundColor(PSTheme.textPrimary)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(.black.opacity(0.55), in: Capsule())
-                                .padding(.top, 10)
-                        }
-                    }
-            } else {
-                legacyConnectionList
-            }
-        }
-    }
-
-    // Fallback for macOS 13 (Ventura), where the SwiftUI `Map` API is unavailable.
-    private var legacyConnectionList: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
-                    Image(systemName: "map").foregroundColor(PSTheme.textMuted)
-                    Text("Map view requires macOS 14 or later")
-                        .font(.system(size: 12)).foregroundColor(PSTheme.textMuted)
-                    Spacer()
-                }
-                .padding(12)
-                Divider().background(PSTheme.stroke)
-                ForEach(connectionsForMap()) { c in
-                    HStack(spacing: 8) {
-                        Image(systemName: "globe.americas").foregroundColor(PSTheme.accentBlue)
-                            .frame(width: 16)
-                        Text(legacyLabel(c))
-                            .font(.system(size: 12)).foregroundColor(PSTheme.textPrimary).lineLimit(1)
-                        Spacer()
-                        if let cc = c.countryCode, !cc.isEmpty {
-                            Text(cc).font(.system(size: 10, weight: .semibold)).foregroundColor(PSTheme.textSecondary)
-                        }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(PSTheme.bgPrimary)
-    }
-
-    private func legacyLabel(_ c: Connection) -> String {
-        if let country = c.country, !country.isEmpty { return country }
-        if !c.remoteHost.isEmpty { return c.remoteHost }
-        return c.remoteIP
-    }
-
-    private var summaryPane: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                summaryHeader
-                statsRow
-                Group {
-                    sectionHeader("Top Processes")
-                    ForEach(state.topProcesses.prefix(5)) { p in
-                        SmallStatRow(label: p.name, value: PSFormat.bytes(p.total))
-                    }
-                }
-                Group {
-                    sectionHeader("Top Domains")
-                    ForEach(state.topDomains.prefix(5)) { d in
-                        SmallStatRow(label: d.domain, value: PSFormat.bytes(d.total))
-                    }
-                }
-                Group {
-                    sectionHeader("Top Countries")
-                    ForEach(state.topCountries.prefix(5)) { c in
-                        SmallStatRow(label: c.country, value: PSFormat.bytes(c.total))
-                    }
-                }
-            }
-            .padding(14)
-        }
-    }
-
-    private var summaryHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Summary").font(.system(size: 22, weight: .bold)).foregroundColor(PSTheme.textPrimary)
-            Text("\(state.topProcesses.count) processes, \(state.topDomains.count) domains")
-                .font(.system(size: 11)).foregroundColor(PSTheme.textMuted)
-        }
-    }
-
-    private var statsRow: some View {
-        HStack(spacing: 8) {
-            statPill(value: PSFormat.bytesPerSec(state.currentIn), label: "down", color: Color.blue.opacity(0.35))
-            statPill(value: PSFormat.bytesPerSec(state.currentOut), label: "up", color: Color.purple.opacity(0.35))
-        }
-    }
-
-    private func statPill(value: String, label: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
-            Text(label).font(.system(size: 10)).foregroundColor(PSTheme.textSecondary)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(color)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func sectionHeader(_ s: String) -> some View {
-        Text(s).font(.system(size: 11, weight: .semibold)).foregroundColor(PSTheme.textMuted)
-    }
-
-    /// Only connections we actually have coordinates for. The previous version
-    /// scattered pins at made-up latitudes when geolocation was missing, which
-    /// meant the map confidently showed traffic that never happened.
-    private func connectionsForMap() -> [Connection] {
-        state.connections.filter { $0.latitude != nil && $0.longitude != nil }
-    }
 }
 
-struct ProcessRow: View {
-    let stats: AppState.ProcessStats
-    let selected: Bool
+struct MonitorDashboard: View {
+    let live: MonitorSnapshot?
+    @State private var paused: MonitorSnapshot?
+    @State private var filter = MonitorFilter()
+    @State private var selectedID: UUID?
+    @State private var showMap = false
+    @FocusState private var searchFocused: Bool
+
+    private var snapshot: MonitorSnapshot? { paused ?? live }
+
     var body: some View {
-        HStack(spacing: 8) {
-            if let i = stats.icon {
-                Image(nsImage: i).resizable().frame(width: 18, height: 18)
-            } else {
-                Image(systemName: "app.dashed").foregroundColor(PSTheme.textSecondary)
-                    .frame(width: 18, height: 18)
+        let all = snapshot?.connections ?? []
+        let rows = filter.apply(to: all)
+        HStack(spacing: 0) {
+            sidebar(total: all.count)
+                .frame(width: 212)
+                .background(PSTheme.bgSidebar)
+            Divider()
+            VStack(spacing: 0) {
+                toolbar(rows: rows, total: all.count)
+                Divider()
+                results(rows)
             }
-            Text(stats.name).lineLimit(1).font(.system(size: 12)).foregroundColor(PSTheme.textPrimary)
+            .frame(minWidth: 350, maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            summary(rows)
+                .frame(width: 258)
+                .background(PSTheme.bgSecondary)
+        }
+        .onChange(of: rows.map(\.id)) { ids in
+            if let selectedID, !ids.contains(selectedID) { self.selectedID = nil }
+        }
+    }
+
+    private func sidebar(total: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Processes").font(.headline)
+                .padding(.horizontal, 14).padding(.top, 16)
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    processButton("All processes", id: nil, count: total)
+                    ForEach(snapshot?.processes ?? []) { group in
+                        processButton(group.name, id: group.id, count: group.count)
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
+        }
+    }
+
+    private func processButton(_ title: String, id: String?, count: Int) -> some View {
+        let selected = id == filter.processID
+        return Button {
+            filter.processID = selected ? nil : id
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: id == nil ? "square.grid.2x2" : "app")
+                    .foregroundColor(selected ? PSTheme.accent : PSTheme.textSecondary)
+                    .frame(width: 16)
+                Text(title).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(count, format: .number).monospacedDigit().foregroundColor(PSTheme.textSecondary)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            .background(selected ? PSTheme.accent.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(count) connections")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(id ?? "Show all processes")
+    }
+
+    private func toolbar(rows: [Connection], total: Int) -> some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Text("Connections").font(.title2.bold())
+                Text("\(rows.count) of \(total)").monospacedDigit().foregroundColor(PSTheme.textSecondary)
+                Spacer(minLength: 0)
+                if #available(macOS 14.0, *), rows.contains(where: { $0.latitude != nil && $0.longitude != nil }) {
+                    Button(showMap ? "List" : "Map") { showMap.toggle() }
+                }
+                Button {
+                    paused = paused == nil ? live : nil
+                } label: {
+                    Label(paused == nil ? "Pause" : "Resume", systemImage: paused == nil ? "pause.fill" : "play.fill")
+                }
+                .disabled(snapshot == nil)
+                .help("Freeze or resume the display. Monitoring continues in the background.")
+            }
+            HStack(spacing: 6) {
+                Button { searchFocused = true } label: {
+                    Image(systemName: "magnifyingglass").foregroundColor(PSTheme.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("f")
+                .accessibilityLabel("Find connections")
+                TextField("Process, host, IP, PID or port", text: $filter.query)
+                    .textFieldStyle(.plain)
+                    .focused($searchFocused)
+                    .help("Combine search terms with spaces. Numbers match exact ports or process IDs.")
+                if filter.isFiltering {
+                    Button("Clear filters") { clearFilters() }
+                        .buttonStyle(.link)
+                }
+            }
+            .padding(8)
+            .background(PSTheme.bgTertiary, in: RoundedRectangle(cornerRadius: 6))
+            HStack {
+                Picker("Protocol", selection: $filter.transport) {
+                    ForEach(MonitorFilter.Transport.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 160)
+                Spacer()
+                Picker("Sort by", selection: $filter.order) {
+                    ForEach(MonitorFilter.Order.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .labelsHidden().frame(width: 137)
+            }
+        }
+        .padding(14)
+    }
+
+    private func clearFilters() {
+        filter = MonitorFilter(order: filter.order)
+    }
+
+    @ViewBuilder private func results(_ rows: [Connection]) -> some View {
+        if rows.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: filter.isFiltering ? "magnifyingglass" : "network")
+                    .font(.largeTitle).foregroundColor(PSTheme.textSecondary)
+                if snapshot == nil {
+                    Text("Waiting for a connection snapshot")
+                } else if filter.isFiltering {
+                    Text("No matching connections").font(.headline)
+                    Button("Clear filters") { clearFilters() }
+                } else {
+                    Text("No connections observed")
+                    if paused != nil { Text("Resume to see new activity.").foregroundColor(PSTheme.textSecondary) }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if #available(macOS 14.0, *), showMap,
+                  rows.contains(where: { $0.latitude != nil && $0.longitude != nil }) {
+            ConnectionMapPane(connections: rows.filter { $0.latitude != nil && $0.longitude != nil })
+        } else {
+            List(rows, selection: $selectedID) { row in
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(row.monitorEndpoint).font(.system(.body, design: .monospaced))
+                            .lineLimit(1).truncationMode(.middle)
+                        Text("\(row.monitorProcessName)  ·  PID \(String(row.pid))")
+                            .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text(row.protocolName.uppercased()).font(.caption.bold())
+                        Text(row.firstSeen, format: .dateTime.hour().minute().second()).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 5)
+                .help("\(row.monitorEndpoint) • First seen \(row.firstSeen.formatted())")
+                .tag(row.id)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+        }
+    }
+
+    private func summary(_ rows: [Connection]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let snapshot {
+                    HStack {
+                        PSChip(paused == nil ? "Last update" : "Paused",
+                               color: paused == nil ? PSTheme.accentBlue : PSTheme.accentYellow,
+                               icon: paused == nil ? "clock" : "pause.fill")
+                        Spacer()
+                        Text(snapshot.capturedAt, format: .dateTime.hour().minute().second()).monospacedDigit()
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Mac traffic").font(.headline)
+                        rate("Download", value: snapshot.download, icon: "arrow.down", color: PSTheme.trafficIn)
+                        rate("Upload", value: snapshot.upload, icon: "arrow.up", color: PSTheme.trafficOut)
+                    }
+                    Divider()
+                }
+                if let row = rows.first(where: { $0.id == selectedID }) {
+                    inspector(row)
+                } else {
+                    Text("Top destinations").font(.headline)
+                    let hosts = MonitorSnapshot.topDestinations(in: rows)
+                    ForEach(hosts.prefix(6), id: \.host) { item in
+                        HStack {
+                            Text(item.host).lineLimit(1).truncationMode(.middle).help(item.host)
+                            Spacer()
+                            Text(item.count, format: .number).monospacedDigit()
+                        }
+                    }
+                    Text("Select a connection to inspect its endpoints and process.")
+                        .foregroundColor(PSTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+        }
+    }
+
+    private func rate(_ title: String, value: Int64, icon: String, color: Color) -> some View {
+        HStack {
+            Image(systemName: icon).foregroundColor(color)
+            Text(title).foregroundColor(PSTheme.textSecondary)
             Spacer()
-            Text(PSFormat.bytes(stats.total))
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(PSTheme.textSecondary)
-            statusDot
-            statusBadge
+            Text(PSFormat.bytesPerSec(value)).monospacedDigit()
         }
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(selected ? PSTheme.accent.opacity(0.18) : Color.clear)
-        .contentShape(Rectangle())
     }
-    private var statusDot: some View {
-        Circle().fill(PSTheme.accentBlue).frame(width: 6, height: 6)
-    }
-    private var statusBadge: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 3).fill(PSTheme.accentGreen)
-            Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundColor(.white)
+
+    private func inspector(_ row: Connection) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Connection details").font(.headline)
+                Spacer()
+                Button { selectedID = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).accessibilityLabel("Close connection details")
+            }
+            detail("Destination", row.monitorEndpoint)
+            if !row.remoteIP.isEmpty, row.remoteIP != row.monitorHost { detail("Remote IP", row.remoteIP) }
+            detail("Process", "\(row.monitorProcessName) (PID \(row.pid))")
+            if !row.processPath.isEmpty { detail("Executable", row.processPath) }
+            if let bundle = row.processBundleId, !bundle.isEmpty { detail("Bundle ID", bundle) }
+            if row.localPort > 0 { detail("Local port", String(row.localPort)) }
+            detail("Protocol", row.protocolName.uppercased())
+            detail("First seen", row.firstSeen.formatted(date: .abbreviated, time: .standard))
+            detail("Last seen", row.lastSeen.formatted(date: .abbreviated, time: .standard))
         }
-        .frame(width: 12, height: 12)
+    }
+
+    private func detail(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(name).font(.callout).foregroundColor(PSTheme.textSecondary)
+            Text(value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -249,19 +295,5 @@ private struct ConnectionMapPane: View {
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .colorScheme(.dark)
-    }
-}
-
-struct SmallStatRow: View {
-    let label: String
-    let value: String
-    var body: some View {
-        HStack {
-            Text(label).font(.system(size: 11)).foregroundColor(PSTheme.textPrimary).lineLimit(1)
-            Spacer()
-            Text(value).font(.system(size: 10, weight: .semibold))
-                .foregroundColor(PSTheme.textSecondary)
-        }
-        .padding(.vertical, 2)
     }
 }

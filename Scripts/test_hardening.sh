@@ -30,6 +30,7 @@ xcrun --sdk macosx swiftc \
   -swift-version 5 \
   -parse-as-library \
   -target "${machine_arch}-apple-macos13.0" \
+  "$repo_dir/Sources/GUI/ViewModels/MonitorSnapshot.swift" \
   "$repo_dir/Sources/Shared/Models.swift" \
   "$repo_dir/Sources/Shared/RuleMatcher.swift" \
   "$repo_dir/Sources/Shared/Logger.swift" \

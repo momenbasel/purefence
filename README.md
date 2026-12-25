@@ -130,7 +130,9 @@ What PureFence is **honest** about: the shipping build does not have Apple's Net
 ## What it does
 
 ### Network Monitor
-A live connection table with a per-process bandwidth sidebar and traffic summary. Sort, filter, and inspect the hosts seen for each process. The map UI is present, but v0.2.4 does not perform live IP geolocation or attach byte totals to individual connections.
+On the main branch, select a process to see its connections, then choose a row to inspect the executable, endpoints and observation times. Use TCP or UDP to narrow the list. Combine search terms such as `reader 443` to match a process and an exact port. Numbers also match process IDs. **Pause** freezes the display while the helper keeps monitoring.
+
+The sidebar counts connections in the snapshot. Top destinations reflect the filtered list, while download and upload rates cover the entire Mac. The map is available on macOS 14 or later when coordinates exist. The shipping helper supplies neither live geolocation nor per-connection byte totals.
 
 ### Rules Manager
 A rules browser for All Rules, Active, Deny, Temporary, and Unapproved categories, plus Rule Groups and Blocklists in the sidebar. Existing rules can be searched, enabled, disabled, or deleted. In v0.2.4, persistent rule creation is available only from a DNS-proxy alert; the toolbar's general add/import/export controls are not implemented.

@@ -2603,6 +2603,7 @@ private enum HardeningRegression {
             ("helper legacy reconciliation integration", testHelperLegacyReconciliationIntegration),
             ("database restore", testDatabaseRestore),
             ("connection history retention", testConnectionHistoryRetention),
+            ("monitor filtering and snapshots", testMonitorSnapshots),
             ("pending DNS asks", testPendingDNSAsks),
             ("nettop frame differencing", testNettopFrameDifferencing),
             ("standalone PF cleanup bounded wait", testStandalonePFCleanupBoundedWait),

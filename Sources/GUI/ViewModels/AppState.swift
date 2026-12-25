@@ -6,7 +6,7 @@ import Combine
 @MainActor
 final class AppState: ObservableObject {
     @Published var mode: AppMode = .alert
-    @Published var connections: [Connection] = []
+    @Published private(set) var monitorSnapshot: MonitorSnapshot?
     @Published var rules: [Rule] = []
     @Published var blocklists: [BlocklistInfo] = []
     @Published var profiles: [Profile] = []
@@ -149,6 +149,7 @@ final class AppState: ObservableObject {
     /// this epoch, preserving the prior last-known-good policy in between.
     func beginHelperConnectionEpoch() {
         helperConnectionEpoch &+= 1
+        monitorSnapshot = nil
         rulesRequestGeneration &+= 1
         hasLoadedRulesFromHelper = false
         hasLoadedStatusFromHelper = false
@@ -194,7 +195,7 @@ final class AppState: ObservableObject {
     }
 
     func updateConnections(_ conns: [Connection]) {
-        connections = conns
+        monitorSnapshot = MonitorSnapshot(connections: conns, capturedAt: Date(), download: currentIn, upload: currentOut)
         deniedCount = conns.filter { $0.status == .denied }.count
         incomingCount = conns.filter { $0.direction == .incoming }.count
         unconfirmedCount = conns.filter { $0.status == .pending }.count
@@ -269,7 +270,7 @@ final class AppState: ObservableObject {
     }
 
     func recomputeAggregates() async {
-        let conns = self.connections
+        let conns = monitorSnapshot?.connections ?? []
         var byProc: [String: (Int64, Int64, NSImage?)] = [:]
         var byDom: [String: (Int64, Int64)] = [:]
         var byCountry: [String: (String, Int64, Int64)] = [:]
